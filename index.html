@@ -539,6 +539,44 @@ function nextReward(){
 const slotEls=[...document.querySelectorAll('.slot')];
 let busy=false, played=false, timer=null;
 
+// Original, royalty-free success sound synthesized with the Web Audio API.
+// A user tap unlocks audio on tablets; there is no autoplay or external audio file.
+let alchemyAudio=null;
+function unlockAlchemyAudio(){
+ try{
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContextClass)return;
+  if(!alchemyAudio)alchemyAudio=new AudioContextClass();
+  if(alchemyAudio.state==='suspended')alchemyAudio.resume().catch(()=>{});
+ }catch(e){}
+}
+function alchemyTone(freq,start,duration,volume,type='sine'){
+ if(!alchemyAudio||alchemyAudio.state!=='running')return;
+ const oscillator=alchemyAudio.createOscillator();
+ const gain=alchemyAudio.createGain();
+ const t=alchemyAudio.currentTime+start;
+ oscillator.type=type;
+ oscillator.frequency.setValueAtTime(freq,t);
+ gain.gain.setValueAtTime(.0001,t);
+ gain.gain.exponentialRampToValueAtTime(volume,t+.018);
+ gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+ oscillator.connect(gain).connect(alchemyAudio.destination);
+ oscillator.start(t);oscillator.stop(t+duration+.03);
+}
+function playAlchemySuccessSound(){
+ if(!alchemyAudio||alchemyAudio.state!=='running')return;
+ try{
+  // Soft magical 'poof' then a short rising, warm, sparkling success chime.
+  alchemyTone(165,0,.22,.035,'triangle');
+  alchemyTone(330,.09,.27,.028,'sine');
+  alchemyTone(523.25,.22,.48,.065);
+  alchemyTone(659.25,.37,.52,.055);
+  alchemyTone(783.99,.51,.72,.052);
+  alchemyTone(1046.50,.68,.90,.043);
+  alchemyTone(1567.98,.78,.55,.012);
+ }catch(e){}
+}
+
 for(const item of DATA){
  const b=document.createElement('button');
  b.className='card-btn'; b.type='button'; b.dataset.id=item.id;
@@ -547,11 +585,12 @@ for(const item of DATA){
  const im=new Image(); im.src=item.image; im.alt=item.name; im.loading='eager'; b.append(im);
  const mark=document.createElement('span'); mark.className='selected-mark'; mark.setAttribute('aria-hidden','true');
  mark.innerHTML='<b>✓</b><span>선택됨</span>'; b.append(mark);
- b.addEventListener('click',()=>toggle(item.id));
+ b.addEventListener('click',()=>{unlockAlchemyAudio();toggle(item.id);});
  cards.append(b);
 }
 for(const s of slotEls){
  s.addEventListener('click',()=>{
+  unlockAlchemyAudio();
   const id=selected[Number(s.dataset.index)]; if(id)toggle(id);
  });
 }
@@ -619,6 +658,7 @@ function autoMix(){
   busy=false;circleArea.classList.remove('mixing');
   if(ingredientsCorrect){
     const reward=nextReward();
+    playAlchemySuccessSound();
     rewardName.textContent=reward.label;
     circleArea.classList.add('success');
     productEl.hidden=false;
