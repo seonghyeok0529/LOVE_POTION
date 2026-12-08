@@ -145,9 +145,12 @@ header{text-align:center}.sub,.intro,.odds-note{display:none}
 @keyframes rewardInside{from{opacity:0;transform:translateX(-50%) translateY(9px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
 @media (max-width:600px){.reward-in-circle{bottom:4%;width:82%;padding:7px 19px 8px}.reward-in-circle .reward-name{font-size:clamp(11px,3.4vw,16px)}.circle-area .alchemy-product{top:43%;width:42%}.circle-area .alchemy-product img{max-height:35vh}}
 
+/* Discreet per-browser rose stock counter, bottom-right: digits only. */
+#roseStockNumber{position:fixed;right:max(9px,env(safe-area-inset-right));bottom:max(7px,env(safe-area-inset-bottom));z-index:50;color:rgba(247,222,190,.70);font:400 11px/1.1 ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums;pointer-events:none;user-select:none;text-shadow:0 1px 3px rgba(32,6,18,.65)}
 </style>
 </head>
 <body>
+<output id="roseStockNumber" aria-label="장미 남은 재고"></output>
 <div class="shell"><main class="frame" id="gameRoot">
 <header>
 <div class="brand"><i></i><span>BRMUD · ROSE ALCHEMY LAB</span><i></i></div>
@@ -483,6 +486,17 @@ const REWARDS={hotpack:{id:'hotpack',label:'따뜻한 핫팩 당첨!'},rose:{id:
 // KST daily reward schedule. Stored per browser; a shared inventory requires a server-side ledger.
 const REWARD_STORAGE_KEY='brmud-love-potion-rewards-v1';
 let rewardStateFallback=null;
+const roseStockNumber=document.getElementById('roseStockNumber');
+function updateRoseStock(){
+ const today=kstRewardDay();
+ const limit=today.weekend?100:50;
+ let stored=null;
+ try{stored=JSON.parse(localStorage.getItem(REWARD_STORAGE_KEY)||'null')}catch(e){}
+ if(!stored)stored=rewardStateFallback;
+ const count=stored && stored.day===today.date && stored.weekend===today.weekend &&
+   Number.isInteger(stored.roses)?Math.max(0,Math.min(limit,stored.roses)):0;
+ roseStockNumber.textContent=String(limit-count);
+}
 function kstRewardDay(){
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{
   timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',weekday:'short'
@@ -519,6 +533,7 @@ function nextReward(){
  if(kind==='rose')stored.roses++;
  rewardStateFallback=stored;
  try{localStorage.setItem(REWARD_STORAGE_KEY,JSON.stringify(stored))}catch(e){}
+ updateRoseStock();
  return {...REWARDS[kind],roseCount:stored.roses,roseLimit:limit,kstDate:today.date,weekend:today.weekend};
 }
 const slotEls=[...document.querySelectorAll('.slot')];
@@ -628,6 +643,10 @@ function reset(){
 }
 resultRetryBtn.addEventListener('click',reset);
 render();
+updateRoseStock();
+setInterval(updateRoseStock,30000);
+window.addEventListener('focus',updateRoseStock);
+window.addEventListener('storage',event=>{if(event.key===REWARD_STORAGE_KEY)updateRoseStock()});
 
 </script>
 </body></html>
