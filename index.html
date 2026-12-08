@@ -489,7 +489,7 @@ let rewardStateFallback=null;
 const roseStockNumber=document.getElementById('roseStockNumber');
 function updateRoseStock(){
  const today=kstRewardDay();
- const limit=today.weekend?100:50;
+ const limit=50;
  let stored=null;
  try{stored=JSON.parse(localStorage.getItem(REWARD_STORAGE_KEY)||'null')}catch(e){}
  if(!stored)stored=rewardStateFallback;
@@ -505,8 +505,8 @@ function kstRewardDay(){
 }
 function shuffledRewardCycle(weekend){
  // Each complete weekday cycle awards three hotpacks and one rose (25% rose).
- // Each complete weekend cycle awards one hotpack and one rose (50% rose).
- const cycle=weekend?['hotpack','rose']:['hotpack','hotpack','hotpack','rose'];
+ // Weekend uses the same 3:1 cycle (25% rose) as weekdays.
+ const cycle=['hotpack','hotpack','hotpack','rose'];
  for(let i=cycle.length-1;i>0;i--){
   const j=Math.floor(Math.random()*(i+1));
   [cycle[i],cycle[j]]=[cycle[j],cycle[i]];
@@ -515,7 +515,7 @@ function shuffledRewardCycle(weekend){
 }
 function nextReward(){
  const today=kstRewardDay();
- const limit=today.weekend?100:50;
+ const limit=50;
  let stored=null;
  try{stored=JSON.parse(localStorage.getItem(REWARD_STORAGE_KEY)||'null')}catch(e){}
  if(!stored && rewardStateFallback)stored=rewardStateFallback;
