@@ -479,7 +479,48 @@ const resultRetryBtn=document.getElementById('resultRetryBtn');
 const rewardResult=document.getElementById('rewardResult');
 const rewardName=document.getElementById('rewardName');
 const retryGuidance=document.getElementById('retryGuidance');
-const REWARDS=[{id:'hotpack',label:'따뜻한 핫팩 당첨!',icon:'♨️'},{id:'rose',label:'예쁜 장미꽃 당첨!',icon:'🌹'}];
+const REWARDS={hotpack:{id:'hotpack',label:'따뜻한 핫팩 당첨!'},rose:{id:'rose',label:'예쁜 장미꽃 당첨!'}};
+// KST daily reward schedule. Stored per browser; a shared inventory requires a server-side ledger.
+const REWARD_STORAGE_KEY='brmud-love-potion-rewards-v1';
+let rewardStateFallback=null;
+function kstRewardDay(){
+ const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{
+  timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',weekday:'short'
+ }).formatToParts(new Date()).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));
+ return {date:parts.year+'-'+parts.month+'-'+parts.day,weekend:parts.weekday==='Sat'||parts.weekday==='Sun'};
+}
+function shuffledRewardCycle(weekend){
+ // Each complete weekday cycle awards three hotpacks and one rose (25% rose).
+ // Each complete weekend cycle awards one hotpack and one rose (50% rose).
+ const cycle=weekend?['hotpack','rose']:['hotpack','hotpack','hotpack','rose'];
+ for(let i=cycle.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [cycle[i],cycle[j]]=[cycle[j],cycle[i]];
+ }
+ return cycle;
+}
+function nextReward(){
+ const today=kstRewardDay();
+ const limit=today.weekend?100:50;
+ let stored=null;
+ try{stored=JSON.parse(localStorage.getItem(REWARD_STORAGE_KEY)||'null')}catch(e){}
+ if(!stored && rewardStateFallback)stored=rewardStateFallback;
+ if(!stored || stored.day!==today.date || stored.weekend!==today.weekend ||
+    !Array.isArray(stored.cycle) || !Number.isInteger(stored.index) ||
+    !Number.isInteger(stored.roses) || stored.roses<0){
+  stored={day:today.date,weekend:today.weekend,roses:0,index:0,cycle:shuffledRewardCycle(today.weekend)};
+ }
+ if(stored.index>=stored.cycle.length){
+  stored.cycle=shuffledRewardCycle(today.weekend);
+  stored.index=0;
+ }
+ let kind=stored.cycle[stored.index++];
+ if(kind==='rose' && stored.roses>=limit)kind='hotpack';
+ if(kind==='rose')stored.roses++;
+ rewardStateFallback=stored;
+ try{localStorage.setItem(REWARD_STORAGE_KEY,JSON.stringify(stored))}catch(e){}
+ return {...REWARDS[kind],roseCount:stored.roses,roseLimit:limit,kstDate:today.date,weekend:today.weekend};
+}
 const slotEls=[...document.querySelectorAll('.slot')];
 let busy=false, played=false, timer=null;
 
@@ -562,13 +603,13 @@ function autoMix(){
   const outcome=ingredientsCorrect?'success':'retry';
   busy=false;circleArea.classList.remove('mixing');
   if(ingredientsCorrect){
-    const reward=REWARDS[Math.floor(Math.random()*REWARDS.length)];
+    const reward=nextReward();
     rewardName.textContent=reward.label;
     circleArea.classList.add('success');
     productEl.hidden=false;
     requestAnimationFrame(()=>requestAnimationFrame(()=>productEl.classList.add('visible')));
-    announce('연성 성공! 오늘의 보상은 '+reward.label+'입니다.');
-    emit('alchemy_success',{ingredients:attempt,reward:reward.id,rewardName:reward.label});
+    announce(reward.label);
+    emit('alchemy_success',{ingredients:attempt,reward:reward.id,rewardName:reward.label,kstDate:reward.kstDate,weekend:reward.weekend,roseCount:reward.roseCount,roseLimit:reward.roseLimit});
   }else{
     announce('장미 재료 세 가지를 선택해 다시 연성해 보세요.');
     emit('alchemy_retry',{ingredients:attempt,reason:'incorrect'});
