@@ -542,6 +542,7 @@ let busy=false, played=false, timer=null;
 // Original, royalty-free success sound synthesized with the Web Audio API.
 // A user tap unlocks audio on tablets; there is no autoplay or external audio file.
 let alchemyAudio=null;
+let alchemyNoiseBuffer=null;
 function unlockAlchemyAudio(){
  try{
   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
@@ -563,17 +564,53 @@ function alchemyTone(freq,start,duration,volume,type='sine'){
  oscillator.connect(gain).connect(alchemyAudio.destination);
  oscillator.start(t);oscillator.stop(t+duration+.03);
 }
+// Reusable shaped broadband noise: paper swoosh and magical smoke, not a musical note.
+function alchemyNoise(start,duration,volume,cutoffFrom,cutoffTo){
+ if(!alchemyAudio||alchemyAudio.state!=='running')return;
+ const ctx=alchemyAudio;
+ if(!alchemyNoiseBuffer){
+  const sampleCount=Math.ceil(ctx.sampleRate*.8);
+  alchemyNoiseBuffer=ctx.createBuffer(1,sampleCount,ctx.sampleRate);
+  const samples=alchemyNoiseBuffer.getChannelData(0);
+  for(let i=0;i<sampleCount;i++)samples[i]=(Math.random()*2-1);
+ }
+ const src=ctx.createBufferSource();
+ const filter=ctx.createBiquadFilter();
+ const gain=ctx.createGain();
+ const t=ctx.currentTime+start;
+ src.buffer=alchemyNoiseBuffer;
+ filter.type='bandpass';filter.Q.value=.62;
+ filter.frequency.setValueAtTime(cutoffFrom,t);
+ filter.frequency.exponentialRampToValueAtTime(cutoffTo,t+duration);
+ gain.gain.setValueAtTime(.0001,t);
+ gain.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),t+duration*.22);
+ gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+ src.connect(filter).connect(gain).connect(ctx.destination);
+ src.start(t);src.stop(t+duration+.006);
+}
+function playAlchemyCardSound(){
+ if(!alchemyAudio)return;
+ const play=()=>{
+  try{
+   // A brisk, layered page-turn swish ('스르륵'), under 0.3 seconds.
+   alchemyNoise(0,.25,.085,3100,740);
+   alchemyNoise(.045,.18,.026,900,2150);
+  }catch(e){}
+ };
+ if(alchemyAudio.state==='running')play();
+ else if(alchemyAudio.state==='suspended')alchemyAudio.resume().then(play).catch(()=>{});
+}
 function playAlchemySuccessSound(){
  if(!alchemyAudio||alchemyAudio.state!=='running')return;
  try{
-  // Soft magical 'poof' then a short rising, warm, sparkling success chime.
-  alchemyTone(165,0,.22,.035,'triangle');
-  alchemyTone(330,.09,.27,.028,'sine');
-  alchemyTone(523.25,.22,.48,.065);
-  alchemyTone(659.25,.37,.52,.055);
-  alchemyTone(783.99,.51,.72,.052);
-  alchemyTone(1046.50,.68,.90,.043);
-  alchemyTone(1567.98,.78,.55,.012);
+  // Alchemy smoke burst -> sparkling magical ascent -> gentle resonant resolution.
+  alchemyNoise(0,.52,.115,240,5100);
+  alchemyNoise(.08,.66,.063,4400,650);
+  alchemyTone(155.56,.0,.29,.034,'triangle');
+  alchemyTone(392,.22,.53,.035,'sine');
+  alchemyTone(783.99,.37,.64,.035,'sine');
+  alchemyTone(1174.66,.51,.72,.022,'sine');
+  alchemyNoise(.57,.52,.020,2500,7400);
  }catch(e){}
 }
 
@@ -610,9 +647,9 @@ function hideResult(){
 function toggle(id){
  if(busy||circleArea.classList.contains('success'))return;
  const at=selected.indexOf(id);
- if(at>=0){selected.splice(at,1);emit('ingredient_remove',{ingredient:id});hideResult();}
+ if(at>=0){selected.splice(at,1);playAlchemyCardSound();emit('ingredient_remove',{ingredient:id});hideResult();}
  else if(selected.length<3){
-   selected.push(id);emit('ingredient_select',{ingredient:id});
+   selected.push(id);playAlchemyCardSound();emit('ingredient_select',{ingredient:id});
    if(!played){played=true;emit('game_start');}
  }else{
    announce('선택된 재료를 하나 취소한 뒤 다른 재료를 골라주세요.');return;
